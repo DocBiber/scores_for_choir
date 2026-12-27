@@ -76,6 +76,18 @@ def read_source(source, workdir, ffmpeg):
     return converter.parse(str(midi))
 
 
+def parse_notes(text):
+    from music21 import tinyNotation
+
+    try:
+        parsed = tinyNotation.Converter(text.strip()).parse().stream
+    except Exception as exc:
+        raise ValueError(f"Invalid note text: {exc}") from exc
+    score = stream.Score()
+    score.insert(0, parsed)
+    return score
+
+
 def melody_events(source):
     events = []
     for element in source.flatten().notes:
@@ -161,7 +173,8 @@ def arrange(source, voicing, ranges, style, lyrics=None, stagger=4):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source", help="MusicXML, MIDI, audio file, or HTTPS YouTube URL")
+    parser.add_argument("source", nargs="?", help="MusicXML, MIDI, audio file, or HTTPS YouTube URL")
+    parser.add_argument("--notes", help="Type the melody in tinyNotation, e.g. \"4/4 c'4 d' e' f'2\"")
     parser.add_argument("--voicing", choices=VOICES, default="SATB")
     parser.add_argument("--style", choices=("homophonic", "polyphonic"), default="homophonic",
                         help="Polyphonic creates a staggered canon")
@@ -174,19 +187,22 @@ def main(argv=None):
     parser.add_argument("--no-pdf", action="store_true", help="Skip PDF export")
     args = parser.parse_args(argv)
     try:
+        if bool(args.source) == bool(args.notes):
+            raise ValueError("Provide either a source or --notes")
         ranges = [parse_range(item) for item in (args.ranges or DEFAULT_RANGES[args.voicing])]
         lyrics = Path(args.lyrics).read_text(encoding="utf-8-sig") if args.lyrics else None
         output = Path(args.output).expanduser()
         xml = Path(str(output) + ".musicxml").resolve()
         midi = Path(str(output) + ".mid").resolve()
         pdf = Path(str(output) + ".pdf").resolve()
-        if "://" not in args.source:
+        if args.source and "://" not in args.source:
             input_path = Path(args.source).expanduser().resolve()
             if input_path in (xml, midi):
                 raise ValueError("An output file would overwrite the input")
         xml.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="choir-") as directory:
-            source = read_source(args.source, Path(directory), args.ffmpeg)
+            source = (parse_notes(args.notes) if args.notes
+                      else read_source(args.source, Path(directory), args.ffmpeg))
             score = arrange(source, args.voicing, ranges, args.style, lyrics)
             score.write("musicxml", fp=str(xml))
             score.write("midi", fp=str(midi))

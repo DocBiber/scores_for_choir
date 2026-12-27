@@ -20,6 +20,11 @@ class ChoirTests(unittest.TestCase):
         self.source.insert(0, part)
         self.ranges = [choir.parse_range(value) for value in choir.DEFAULT_RANGES["SATB"]]
 
+    def test_typed_notes_create_arrangement(self):
+        source = choir.parse_notes("4/4 c'4 d' e' f'2")
+        result = choir.arrange(source, "SATB", self.ranges, "homophonic")
+        self.assertEqual([n.nameWithOctave for n in result.parts[0].notes], ["C5", "D5", "E5", "F5"])
+
     def test_arrangement_uses_highest_notes_and_assigns_lyrics(self):
         result = choir.arrange(self.source, "SATB", self.ranges, "homophonic", "Hel lo")
         self.assertEqual([p.partName for p in result.parts], list(choir.VOICES["SATB"]))
