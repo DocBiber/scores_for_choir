@@ -178,15 +178,20 @@ def main(argv=None):
         lyrics = Path(args.lyrics).read_text(encoding="utf-8-sig") if args.lyrics else None
         output = Path(args.output).expanduser()
         xml = Path(str(output) + ".musicxml").resolve()
+        midi = Path(str(output) + ".mid").resolve()
         pdf = Path(str(output) + ".pdf").resolve()
-        if "://" not in args.source and Path(args.source).expanduser().resolve() == xml:
-            raise ValueError("The output MusicXML would overwrite the input")
+        if "://" not in args.source:
+            input_path = Path(args.source).expanduser().resolve()
+            if input_path in (xml, midi):
+                raise ValueError("An output file would overwrite the input")
         xml.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="choir-") as directory:
             source = read_source(args.source, Path(directory), args.ffmpeg)
             score = arrange(source, args.voicing, ranges, args.style, lyrics)
             score.write("musicxml", fp=str(xml))
+            score.write("midi", fp=str(midi))
         print(f"MusicXML: {xml}", flush=True)
+        print(f"MIDI: {midi}", flush=True)
         if not args.no_pdf:
             subprocess.run([args.musescore, "-o", str(pdf), str(xml)], check=True)
             if not pdf.is_file():

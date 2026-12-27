@@ -108,10 +108,22 @@ class ChoirTests(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(choir.main([str(original), "--no-pdf", "--output", str(folder / "output")]), 0)
             result = converter.parse(str(folder / "output.musicxml"))
+            midi_result = converter.parse(str(folder / "output.mid"))
             self.assertEqual(len(result.parts), 4)
+            self.assertEqual(len(midi_result.parts), 4)
+            self.assertEqual([len(part.recurse().notes) for part in midi_result.parts], [2] * 4)
             before = original.read_bytes()
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(choir.main([str(original), "--no-pdf", "--output", str(folder / "input")]), 1)
+            self.assertEqual(original.read_bytes(), before)
+
+    def test_midi_input_is_not_overwritten_by_output(self):
+        with tempfile.TemporaryDirectory() as directory:
+            original = Path(directory) / "song.mid"
+            original.write_bytes(b"keep this input")
+            before = original.read_bytes()
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(choir.main([str(original), "--no-pdf", "--output", str(original.with_suffix(""))]), 1)
             self.assertEqual(original.read_bytes(), before)
 
 

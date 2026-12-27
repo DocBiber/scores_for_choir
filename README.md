@@ -46,8 +46,11 @@ Use `--lyrics words.txt` to attach whitespace-separated syllables to successive
 melody notes; existing melody lyrics are retained if this option is omitted.
 Run `python choir.py --help` for all options.
 
-The program writes MusicXML and, unless `--no-pdf` is specified, asks
-MuseScore to render a PDF. If PDF export fails, the MusicXML remains available.
+The program writes MusicXML and MIDI, and unless `--no-pdf` is specified, asks
+MuseScore to render a PDF. The MIDI file contains the four generated voices for
+playback or use in other music software; it does not preserve lyrics, notation
+layout, or engraving. If PDF export fails, the MusicXML and MIDI remain
+available.
 Open that MusicXML in Sibelius, make corrections, and **Save As `.sib`**.
 The program does not write Sibelius's proprietary format itself. Check
 formatting and notation after importing; MusicXML is not a lossless Sibelius
