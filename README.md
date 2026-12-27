@@ -27,6 +27,13 @@ python choir.py "song.mp3" --voicing TTBB --style polyphonic --output "result\so
 python choir.py "https://www.youtube.com/watch?v=VIDEO_ID" --no-pdf
 ```
 
+Or type the melody yourself with [tinyNotation](https://www.music21.org/music21docs/moduleReference/moduleTinyNotation.html)
+(lowercase `c` is C4, `c'` is C5, a trailing number is the note length):
+
+```powershell
+python choir.py --notes "4/4 c'4 d' e' f'2 g'4 f' e' d'2" --voicing SATB --output "result\mysong" --no-pdf
+```
+
 Only download or use audio for which you have the necessary rights and
 permissions, and comply with the source service's terms. Audio is decoded
 locally with FFmpeg and transcribed using Spotify's Basic Pitch. Its output is
