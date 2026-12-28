@@ -8,7 +8,22 @@ import tempfile
 from pathlib import Path
 from urllib.parse import urlparse
 
-from music21 import chord, clef, converter, key, meter, metadata, note, pitch, stream, tempo
+import yt_dlp
+from music21 import (
+    chord,
+    clef,
+    converter,
+    exceptions21,
+    key,
+    meter,
+    metadata,
+    note,
+    pitch,
+    stream,
+    tempo,
+)
+
+from pdf_export import export_pdf
 
 
 VOICES = {
@@ -45,11 +60,17 @@ def read_source(source, workdir, ffmpeg):
         if parsed.scheme != "https" or parsed.hostname not in YOUTUBE_HOSTS:
             raise ValueError("Only HTTPS YouTube URLs are supported")
         downloaded = workdir / "youtube.%(ext)s"
-        subprocess.run(
-            [sys.executable, "-m", "yt_dlp", "--no-playlist", "-f", "bestaudio",
-             "-o", str(downloaded), "--", source],
-            check=True,
-        )
+        options = {
+            "noplaylist": True,
+            "format": "bestaudio",
+            "outtmpl": str(downloaded),
+            "quiet": True,
+        }
+        runtime = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "deno.exe"
+        if runtime.is_file():
+            options["js_runtimes"] = {"deno": {"path": str(runtime)}}
+        with yt_dlp.YoutubeDL(options) as downloader:
+            downloader.download([source])
         files = list(workdir.glob("youtube.*"))
         if len(files) != 1:
             raise ValueError("Could not identify the downloaded audio")
@@ -65,6 +86,10 @@ def read_source(source, workdir, ffmpeg):
 
     wav = workdir / "input.wav"
     midi = workdir / "transcription.mid"
+    if ffmpeg is None:
+        import imageio_ffmpeg
+
+        ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
     subprocess.run(
         [ffmpeg, "-nostdin", "-y", "-i", str(path), "-ac", "1", "-ar", "22050", str(wav)],
         check=True,
@@ -169,8 +194,7 @@ def main(argv=None):
                         help="Four LOW:HIGH ranges, ordered by voice")
     parser.add_argument("--lyrics", help="UTF-8 text file containing syllables separated by whitespace")
     parser.add_argument("--output", default="choir-score", help="Output filename prefix")
-    parser.add_argument("--musescore", default="MuseScore4", help="MuseScore executable for PDF export")
-    parser.add_argument("--ffmpeg", default="ffmpeg", help="FFmpeg executable for audio input")
+    parser.add_argument("--ffmpeg", help="Override the bundled FFmpeg executable for audio input")
     parser.add_argument("--no-pdf", action="store_true", help="Skip PDF export")
     args = parser.parse_args(argv)
     try:
@@ -190,16 +214,16 @@ def main(argv=None):
             score = arrange(source, args.voicing, ranges, args.style, lyrics)
             score.write("musicxml", fp=str(xml))
             score.write("midi", fp=str(midi))
+            if not args.no_pdf:
+                export_pdf(score, pdf)
         print(f"MusicXML: {xml}", flush=True)
         print(f"MIDI: {midi}", flush=True)
         if not args.no_pdf:
-            subprocess.run([args.musescore, "-o", str(pdf), str(xml)], check=True)
-            if not pdf.is_file():
-                raise ValueError("MuseScore did not create the PDF")
             print(f"PDF: {pdf}")
-        print("Open the MusicXML in Sibelius, review the arrangement, and save it as a .sib file.")
+        print("Review the draft arrangement before use.")
         return 0
-    except (ValueError, OSError, ImportError, subprocess.CalledProcessError) as exc:
+    except (ValueError, OSError, ImportError, exceptions21.Music21Exception,
+            subprocess.CalledProcessError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
 

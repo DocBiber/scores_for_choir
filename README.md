@@ -1,60 +1,65 @@
 # Scores for Choir
 
 Create a **draft** SATB or TTBB arrangement from MusicXML, MIDI, audio, or a
-YouTube link. Review and edit the result in Sibelius. This is a command-line
-application, not a fully automatic choir arranger.
+YouTube link. The Windows desktop app creates MusicXML and MIDI files and
+renders a PDF preview internally; it does not call a notation editor or PDF
+export program.
 
-## Windows 11 setup
+## Windows standalone app
 
-1. Install 64-bit Python 3.11, FFmpeg and MuseScore 4. Add FFmpeg to `PATH`.
-2. In PowerShell, from this folder:
+Run `ScoresForChoir_Setup.exe` to install the application. The installer asks
+whether to create a desktop shortcut. The installed app does not require a
+separate Python, FFmpeg, Deno, MuseScore, or Sibelius installation.
 
-   ```powershell
-   py -3.11 -m venv .venv
-   .\.venv\Scripts\Activate.ps1
-   python -m pip install -r requirements.txt
-   ```
+To build the installer, install Python 3.11 and Inno Setup 6 on Windows 11,
+then run `.\build_windows.ps1` in PowerShell. It downloads the application
+dependencies, bundles FFmpeg and Deno, and creates
+`dist\ScoresForChoir_Setup.exe`.
 
-3. Use `--musescore` with the full path to `MuseScore4.exe` if MuseScore is
-   not on `PATH`. YouTube downloads may also require the JavaScript runtime
-   described in the [yt-dlp documentation](https://github.com/yt-dlp/yt-dlp).
-
-## Create an arrangement
+To run from source instead, install the packages from `requirements.txt` and
+start the app with:
 
 ```powershell
-python choir.py "song.musicxml" --voicing SATB --style homophonic --output "result\song" --musescore "C:\Program Files\MuseScore 4\bin\MuseScore4.exe"
-python choir.py "song.mp3" --voicing TTBB --style polyphonic --output "result\song" --musescore "C:\Program Files\MuseScore 4\bin\MuseScore4.exe"
+python desktop_app.py
+```
+
+For YouTube input while running from source, install Deno separately; the
+standalone Windows build includes it.
+
+The app accepts MusicXML, MIDI, local audio files, and HTTPS YouTube URLs. It
+also offers SATB/TTBB, homophonic/polyphonic style, and optional syllable input.
+Outputs are MusicXML, MIDI, and a PDF score preview beside the chosen output
+name.
+
+## Command line
+
+```powershell
+python choir.py "song.musicxml" --voicing SATB --style homophonic --output "result\song"
+python choir.py "song.mp3" --voicing TTBB --style polyphonic --output "result\song"
 python choir.py "https://www.youtube.com/watch?v=VIDEO_ID" --no-pdf
 ```
 
+Use `--ranges C4:A5 G3:D5 C3:G4 E2:C4` to customize the four voice ranges,
+highest voice first. Notes must include octaves. Use `--lyrics words.txt` to
+attach whitespace-separated syllables to successive melody notes; existing
+melody lyrics are retained if this option is omitted. Run `python choir.py
+--help` for all options.
+
+The PDF is a lightweight preview made by the app itself, not a full-featured
+engraving engine. Review note values, accidentals, clefs, and layout before
+printing or performing. The arrangement extracts a single draft melody (the
+highest note at each available onset) and places four voices at fixed intervals
+within their ranges. It does not analyze harmony or produce independent
+counterpoint. Polyphonic mode creates a staggered canon. Mixed audio, timing,
+key, and lyrics may need substantial correction; MIDI and audio do not reliably
+contain notation or lyrics.
+
+The app does not write Sibelius's proprietary `.sib` format. If needed, open
+the MusicXML in a notation editor for further editing; MusicXML imports are not
+lossless round trips.
+
 Only download or use audio for which you have the necessary rights and
-permissions, and comply with the source service's terms. Audio is decoded
-locally with FFmpeg and transcribed using Spotify's Basic Pitch. Its output is
-an approximation: mixed music, timing, key, and lyrics may need substantial
-correction. MIDI and audio do not reliably contain notation or lyrics.
-
-The tool extracts a single draft melody (the highest note at each available
-onset), then places four voices at fixed intervals within their ranges. It
-does not analyze harmony or produce independent counterpoint. Homophonic
-voices share rhythms; polyphonic mode makes a staggered canon. Review pitches,
-voice leading, rhythm, clefs, and words before use.
-
-Customize the four voice ranges, highest voice first, with `--ranges`, for
-example `--ranges C4:A5 G3:D5 C3:G4 E2:C4`. Notes must include octaves. If
-the pitches cannot fit without crossing voices, the program reports an error.
-Use `--lyrics words.txt` to attach whitespace-separated syllables to successive
-melody notes; existing melody lyrics are retained if this option is omitted.
-Run `python choir.py --help` for all options.
-
-The program writes MusicXML and MIDI, and unless `--no-pdf` is specified, asks
-MuseScore to render a PDF. The MIDI file contains the four generated voices for
-playback or use in other music software; it does not preserve lyrics, notation
-layout, or engraving. If PDF export fails, the MusicXML and MIDI remain
-available.
-Open that MusicXML in Sibelius, make corrections, and **Save As `.sib`**.
-The program does not write Sibelius's proprietary format itself. Check
-formatting and notation after importing; MusicXML is not a lossless Sibelius
-round trip.
+permissions, and comply with the source service's terms.
 
 ## Tests
 

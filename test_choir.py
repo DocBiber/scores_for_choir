@@ -9,6 +9,7 @@ from unittest import mock
 from music21 import chord, converter, note, stream
 
 import choir
+from pdf_export import export_pdf
 
 
 class ChoirTests(unittest.TestCase):
@@ -85,20 +86,38 @@ class ChoirTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             folder = Path(directory)
             url = "https://youtu.be/example"
+            downloader = mock.MagicMock()
+            downloader.__enter__.return_value = downloader
 
-            def execute(command, **kwargs):
-                if "yt_dlp" in command:
-                    (folder / "youtube.webm").touch()
+            def download(urls):
+                self.assertEqual(urls, [url])
+                (folder / "youtube.webm").touch()
 
             inference = types.ModuleType("basic_pitch.inference")
             inference.predict = mock.Mock(return_value=(None, mock.Mock(), None))
+            downloader.download.side_effect = download
             with mock.patch.dict("sys.modules", {"basic_pitch": types.ModuleType("basic_pitch"),
                                                 "basic_pitch.inference": inference}):
-                with mock.patch("choir.subprocess.run", side_effect=execute) as run:
-                    with mock.patch("choir.converter.parse"):
-                        choir.read_source(url, folder, "ffmpeg")
-            self.assertEqual(run.call_args_list[0].args[0][-2:], ["--", url])
-            self.assertIn(str(folder / "youtube.webm"), run.call_args_list[1].args[0])
+                def execute(command, **kwargs):
+                    if command[0] == "ffmpeg":
+                        return None
+
+                with mock.patch("choir.yt_dlp.YoutubeDL", return_value=downloader) as youtube_dl:
+                    with mock.patch("choir.subprocess.run", side_effect=execute) as run:
+                        with mock.patch("choir.converter.parse"):
+                            choir.read_source(url, folder, "ffmpeg")
+            self.assertEqual(youtube_dl.call_args.args[0]["format"], "bestaudio")
+            self.assertTrue(youtube_dl.call_args.args[0]["noplaylist"])
+            self.assertEqual(run.call_args.args[0][0], "ffmpeg")
+
+    def test_internal_pdf_export_writes_a_pdf(self):
+        score = choir.arrange(self.source, "SATB", self.ranges, "homophonic")
+        with tempfile.TemporaryDirectory() as directory:
+            destination = Path(directory) / "score.pdf"
+            export_pdf(score, destination)
+            data = destination.read_bytes()
+        self.assertTrue(data.startswith(b"%PDF-1.4"))
+        self.assertIn(b"%%EOF", data)
 
     def test_musicxml_cli_round_trip_and_overwrite_guard(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -116,6 +135,15 @@ class ChoirTests(unittest.TestCase):
             with contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(choir.main([str(original), "--no-pdf", "--output", str(folder / "input")]), 1)
             self.assertEqual(original.read_bytes(), before)
+
+    def test_cli_writes_pdf_without_external_engraver(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            original = folder / "input.musicxml"
+            self.source.write("musicxml", fp=str(original))
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(choir.main([str(original), "--output", str(folder / "output")]), 0)
+            self.assertTrue((folder / "output.pdf").read_bytes().startswith(b"%PDF-1.4"))
 
     def test_midi_input_is_not_overwritten_by_output(self):
         with tempfile.TemporaryDirectory() as directory:
